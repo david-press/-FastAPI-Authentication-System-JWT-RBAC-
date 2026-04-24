@@ -1,0 +1,23 @@
+import uuid
+from fastapi import APIRouter , Depends
+from sqlalchemy.orm import Session
+from database.database import session_local
+from models.model import User , Task
+
+router  = APIRouter()
+
+# DB session dependency
+
+def get_db():
+    db= session_local() # open session
+    try:
+        yield db # to give tje session to endpoint
+    finally:
+        db.close()    
+
+@router.post("/users")
+def create_user(name : str , db : Session = Depends(get_db)):
+    user = User(
+        id = str(uu)
+    )
+

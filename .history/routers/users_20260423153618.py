@@ -1,0 +1,47 @@
+import uuid
+from fastapi import APIRouter , Depends
+from sqlalchemy.orm import Session , joinedload # joinedload for optimized query
+from database.database import session_local
+from models.model import User , Task
+
+router  = APIRouter()
+
+# DB session dependency
+
+def get_db():
+    db= session_local() # open session
+    try:
+        yield db # to give tje session to endpoint
+    finally:
+        db.close()    
+
+@router.post("/users")
+def create_user(name : str , db : Session = Depends(get_db)):
+    user = User(
+        id = str(uuid.uuid4()) ,
+        name = name
+    )
+ 
+    db.add(user) # stage insert
+    db.commit() # save to db
+    db.refresh(user) # reload from db
+
+    return user
+
+@router.post("/users/{user_id}/tasks")
+def create_task(user_id : str , title : str , db : Session = Depends(get_db)):
+    task = Task(
+        id = str(uuid.uuid4()) , 
+        title = title,
+        user_id = user_id # links User via ForeignKey
+    )
+
+    db.add(task) 
+    db.commit() 
+    db.refresh(task) 
+
+    return task
+
+@router.get("/users/{user_id}")
+def get_user(user_id : str , db: Session = Depends(get_db)):
+    user 

@@ -1,0 +1,15 @@
+# to establish relationships
+
+from sqlalchemy import Column , String , ForeignKey
+# ForeignKey -- to establish a DB-level relationship
+
+from sqlalchemy.orm import relationship
+# relationship -- python level linkage between models
+
+from database.database import Base
+
+#users model
+
+class User(Base):
+    __tablename__ = "users"
+    

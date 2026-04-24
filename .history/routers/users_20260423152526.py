@@ -1,0 +1,10 @@
+from fastapi import APIRouter , Depends
+from sqlalchemy.orm import Session
+from database.database import session_local
+
+router  = APIRouter()
+
+# DB session dependency
+
+def get_db():
+    db= 

@@ -1,0 +1,4 @@
+# to establish relationships
+
+from sqlalchemy import Column , String , ForeignKey
+

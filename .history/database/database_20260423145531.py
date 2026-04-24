@@ -1,0 +1,9 @@
+from sqlalchemy import create_engine 
+#to create engine and establish connections to DB 
+from sqlalchemy.orm import sessionmaker , declarative_base
+# sessionmaker -- factory for DB sessions
+# declarative_base - base class for all ORM models
+
+Database_url = "sqlite:///./data.db" # this is an sqlite filebased db
+
+engine = cre
