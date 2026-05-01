@@ -1,0 +1,11 @@
+from warnings import deprecated
+from passlib.context import CryptContext # this handles hashing
+from jose import jwt # creates JWT tokens
+from datetime import datetime , timedelta
+
+
+#password hashing
+pwd_context = CryptContext(schemes=["bcrypt"] , deprecated = "auto")
+
+def hash_password(password  : str):
+    return pwd_context.hash(password)

@@ -1,82 +1,186 @@
 import uuid
-from fastapi import APIRouter , Depends ,HTTPException
-from sqlalchemy.orm import Session , joinedload # joinedload for optimized query --> 1 JOIN query total
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy.orm import Session
+
+from jose import jwt, JWTError
+
+from core.security import (
+    ALGORITHM,
+    SECRET_KEY,
+    create_access_token,
+    hash_password,
+    verify_password
+)
+
+from dependency.dependency import Oauth2_scheme  # extracts token from request header
 from database.database import session_local
-from models.model import User , Task
+from models.model import User, Task
 
-router  = APIRouter()
+router = APIRouter()
 
-# DB session dependency
+# -------------------------
+# DATABASE DEPENDENCY
+# -------------------------
 
 def get_db():
-    db= session_local() # open session
+    """
+    Creates and closes DB session per request.
+    """
+    db = session_local()
     try:
-        yield db # to give tje session to endpoint
+        yield db
     finally:
-        db.close()    
+        db.close()
 
-@router.post("/users")
-def create_user(name : str , db : Session = Depends(get_db)):
+# -------------------------
+# SIGNUP (CREATE USER)
+# -------------------------
+
+@router.post("/signup")
+def signup(name: str, password: str, db: Session = Depends(get_db)):
+
+    # check if user already exists
+    existing_user = db.query(User).filter(User.name == name).first()
+    if existing_user:
+        raise HTTPException(status_code=400, detail="User already exists")
+
+    # hash password securely
+    hashed_password = hash_password(password)
+
+    # create user record
     user = User(
-        id = str(uuid.uuid4()) ,
-        name = name
+        id=str(uuid.uuid4()),
+        name=name,
+        password=hashed_password
     )
- 
-    db.add(user) # stage insert
-    db.commit() # save to db
-    db.refresh(user) # reload from db
+
+    # save to database
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    return {"message": "User created successfully"}
+
+# -------------------------
+# LOGIN (AUTHENTICATION)
+# -------------------------
+
+@router.post("/login")
+def login(name: str, password: str, db: Session = Depends(get_db)):
+
+    # find user by name
+    user = db.query(User).filter(User.name == name).first()
+
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid credentials")
+
+    # verify password
+    if not verify_password(password, user.password):
+        raise HTTPException(status_code=400, detail="Invalid credentials")
+
+    # create JWT token with user identity
+    token = create_access_token({"sub": user.id})
+
+    return {"access_token": token, "token_type": "bearer"}
+
+# -------------------------
+# GET CURRENT USER (PROTECTED)
+# -------------------------
+
+def get_current_user(
+    token: HTTPAuthorizationCredentials = Depends(Oauth2_scheme),
+    db: Session = Depends(get_db)
+):
+    """
+    Extracts user from JWT token.
+    This replaces passing user_id in URL.
+    """
+
+    try:
+        actual_token = token.credentials 
+        payload = jwt.decode(actual_token, SECRET_KEY, algorithms=[ALGORITHM])
+
+        user_id = payload.get("sub")
+
+        if user_id is None:
+            raise HTTPException(status_code=401, detail="Invalid token")
+
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    user = db.query(User).filter(User.id == user_id).first()
+
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
 
     return user
 
-@router.post("/users/{user_id}/tasks")
-def create_task(user_id : str , title : str , db : Session = Depends(get_db)):
+# -------------------------
+# CREATE TASK (AUTH REQUIRED)
+# -------------------------
+
+@router.post("/tasks")
+def create_task(
+    title: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Creates task linked to authenticated user.
+    """
+
     task = Task(
-        id = str(uuid.uuid4()) , 
-        title = title,
-        user_id = user_id # links User via ForeignKey
+        id=str(uuid.uuid4()),
+        title=title,
+        user_id=current_user.id
     )
 
-    db.add(task) 
-    db.commit() 
-    db.refresh(task) 
+    db.add(task)
+    db.commit()
+    db.refresh(task)
 
     return task
 
-@router.get("/users/{user_id}") # optimized quert
-def get_user(user_id : str , db: Session = Depends(get_db)):
-    user = db.query(User)\
-    .options(joinedload(User.tasks))\
-    .filter(User.id == user_id)\
-    .first()
+# -------------------------
+# GET MY TASKS (AUTH REQUIRED)
+# -------------------------
 
-    return user
+@router.get("/tasks")
+def get_my_tasks(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Returns only tasks belonging to logged-in user.
+    """
 
-@router.get("/tasks")  # pagination
-def get_tasks(skip : int = 0 , limit : int = 10 , db: Session = Depends(get_db)):
-    return db.query(Task)\
-    .offset(skip)\
-    .limit(limit)\
-    .all()
+    return db.query(Task).filter(Task.user_id == current_user.id).all()
 
-@router.get("/tasks/filter") #filtering
-def filter_task(keyword : str , db: Session = Depends(get_db)):
-    return db.query(Task).filter(Task.title.like(f"%{keyword}%")).all()
-
-#filter(....)applies condition to sql query
-#Task.user -- columns being searched
-#ilike(f"%{keyword}%") --sql wildcard match , searches for word anywhere
+# -------------------------
+# DELETE TASK
+# -------------------------
 
 @router.delete("/tasks/{task_id}")
-def delete_task(task_id : str , db: Session = Depends(get_db)):
-    task = db.query(Task).filter(Task.id == task_id).first()
+def delete_task(
+    task_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Deletes only tasks owned by current user.
+    """
+
+    task = db.query(Task).filter(
+        Task.id == task_id,
+        Task.user_id == current_user.id
+    ).first()
 
     if not task:
-        raise HTTPException(status_code= 404 , detail = "Task not found")
-    
+        raise HTTPException(status_code=404, detail="Task not found")
+
     db.delete(task)
     db.commit()
 
-    return {"message" : "Task deleted successfully"}
-
-    
-            
+    return {"message": "Task deleted"}

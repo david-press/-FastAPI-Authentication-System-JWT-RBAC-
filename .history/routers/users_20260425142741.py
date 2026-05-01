@@ -1,0 +1,82 @@
+import uuid
+from fastapi import APIRouter , Depends ,HTTPException
+from sqlalchemy.orm import Session , joinedload # joinedload for optimized query --> 1 JOIN query total
+from database.database import session_local
+from models.model import User , Task
+
+router  = APIRouter()
+
+# DB session dependency
+
+def get_db():
+    db= session_local() # open session
+    try:
+        yield db # to give tje session to endpoint
+    finally:
+        db.close()    
+
+@router.post("/sign")
+def create_user(name : str , db : Session = Depends(get_db)):
+    user = User(
+        id = str(uuid.uuid4()) ,
+        name = name
+    )
+ 
+    db.add(user) # stage insert
+    db.commit() # save to db
+    db.refresh(user) # reload from db
+
+    return user
+
+@router.post("/users/{user_id}/tasks")
+def create_task(user_id : str , title : str , db : Session = Depends(get_db)):
+    task = Task(
+        id = str(uuid.uuid4()) , 
+        title = title,
+        user_id = user_id # links User via ForeignKey
+    )
+
+    db.add(task) 
+    db.commit() 
+    db.refresh(task) 
+
+    return task
+
+@router.get("/users/{user_id}") # optimized quert
+def get_user(user_id : str , db: Session = Depends(get_db)):
+    user = db.query(User)\
+    .options(joinedload(User.tasks))\
+    .filter(User.id == user_id)\
+    .first()
+
+    return user
+
+@router.get("/tasks")  # pagination
+def get_tasks(skip : int = 0 , limit : int = 10 , db: Session = Depends(get_db)):
+    return db.query(Task)\
+    .offset(skip)\
+    .limit(limit)\
+    .all()
+
+@router.get("/tasks/filter") #filtering
+def filter_task(keyword : str , db: Session = Depends(get_db)):
+    return db.query(Task).filter(Task.title.like(f"%{keyword}%")).all()
+
+#filter(....)applies condition to sql query
+#Task.user -- columns being searched
+#ilike(f"%{keyword}%") --sql wildcard match , searches for word anywhere
+
+@router.delete("/tasks/{task_id}")
+def delete_task(task_id : str , db: Session = Depends(get_db)):
+    task = db.query(Task).filter(Task.id == task_id).first()
+
+    if not task:
+        raise HTTPException(status_code= 404 , detail = "Task not found")
+    
+    db.delete(task)
+    db.commit()
+
+    return {"message" : "Task deleted successfully"}
+
+    
+            

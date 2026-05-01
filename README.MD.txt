@@ -1,158 +1,283 @@
-# Backend Engineering Training Project (FastAPI + SQLAlchemy + Alembic)
+🔐 FastAPI Authentication System (JWT + RBAC)
 
-This project is a progressive backend engineering system built during structured training. It evolves from file-based storage to a full relational database system using SQLAlchemy ORM and Alembic migrations.
+Overview
 
----
+This project implements a secure authentication system using:
 
-# 🚀 Tech Stack
-
-- FastAPI — API framework
-- SQLAlchemy — ORM (Object Relational Mapper)
-- Alembic — Database migrations tool
-- SQLite — Database engine (development)
-- Pydantic — Data validation
+- JWT (JSON Web Tokens)
+- Password hashing (bcrypt via Passlib)
+- Role-Based Access Control (RBAC)
+- Dependency-based request protection
 
 ---
 
-# 📌 Project Overview
+⚙️ Core Stack
 
-The system was built in phases:
-
-## Phase 1 — File-Based API
-- JSON file storage (`file.json`)
-- Basic CRUD operations
-- Simple user + order structure
-
-## Phase 2 — Database Integration
-- Replaced JSON with SQLite
-- Introduced SQLAlchemy ORM
-- Implemented relationships (User → Task)
-- Added Alembic migrations
-- Implemented filtering, pagination, and search
-- Introduced async programming concepts
+- FastAPI (API framework)
+- passlib (password hashing)
+- python-jose (JWT encoding/decoding)
+- bcrypt (hashing algorithm)
+- SQLAlchemy (ORM)
 
 ---
 
-# 🧠 Core Features
+🔑 Authentication Flow
 
-## User System
-- Create user
-- Retrieve user by ID
-- Delete user (with or without tasks)
+1. Signup
 
-## Task System
-- Create task linked to user
-- Retrieve tasks
-- Delete task by ID
-- Filter tasks by title
-
-## Relationships
-- One-to-Many:
-  - One User → Many Tasks
-- Implemented using:
-  - `ForeignKey`
-  - `relationship()`
+- User provides "name" and "password"
+- Password is hashed using bcrypt
+- User stored in DB
 
 ---
 
-# 🗄️ Database Structure
+2. Login
 
-## Users Table
-- id (Primary Key)
-- name
-
-## Tasks Table
-- id (Primary Key)
-- title
-- user_id (Foreign Key → users.id)
+- Credentials verified using hashed password
+- JWT token created with:
+  {
+  "sub": "user_id",
+  "role": "user",
+  "exp": "expiration_time"
+}
 
 ---
 
-# 🔥 Key Concepts Learned
-##1. ORM (Object Relational Mapping)
-Instead of SQL:
-```sql
-SELECT * FROM users;
+3. Token Usage
 
-##2. Relationships
-User.tasks ↔ Task.user
+- Client sends:
+  Authorization: Bearer <token>
+- Backend decodes token
+- Extracts user identity ("sub")
+- Grants access
 
-##3. Query Filtering
-db.query(Task).filter(
-    Task.title.ilike(f"%keyword%")
-).all()
+---
 
-##4. Pagination
-.offset(skip).limit(limit)
+🔐 Password Security
 
-⚠️ ERRORS ENCOUNTERED & FIXES:
-###1. No such table error- sqlite3.OperationalError: no such table: users
-fix: Base.metadata.create_all(bind=engine)
+hash_password(password)
+verify_password(plain, hashed)
 
-###2. Relationship mapper error - has no property 'users'
-fix: User.tasks ↔ Task.user
+- Uses bcrypt (secure, salted hashing)
+- Max password length: 72 bytes (bcrypt limitation)
 
-###3. LIKE / ILIKE error - wrong column type or misuse
-fix: Task.title.ilike(f"%keyword%")
+---
 
-###4. Alembic KeyError ('url') -Cause: spacing error in config
-fix: sqlalchemy.url = sqlite:///./data.db
+🎫 JWT Token Creation
 
-🛠️ ALEMBIC (DATABASE MIGRATIONS)
-STEP 1 — Initialize : alembic init alembic
+create_access_token(data: dict)
 
-STEP 2 — Configure DB: (edit alembic.ini) sqlalchemy.url = sqlite:///./data.db
+- Adds expiration ("exp")
+- Signs with SECRET_KEY
+- Algorithm: HS256
 
-STEP 3 — Connect Models: (Edit alembic/env.py)
-from app.database.database import Base
-from app import models
+---
 
-target_metadata = Base.metadata
+👤 get_current_user (Core Logic)
 
-STEP 4 — Create Migration:
-alembic revision --autogenerate -m "create tables"
+Responsible for:
 
-STEP 5 — Apply Migration:
-alembic upgrade head
+- Extracting token
+- Decoding JWT
+- Fetching user from DB
 
-🧠 ARCHITECTURE FLOW
-FastAPI (API Layer)
-        ↓
-SQLAlchemy (ORM Layer)
-        ↓
-SQLite (Database Layer)
-        ↓
-Alembic (Schema Management Layer)
+---
 
+⚠️ Critical Design Rule
 
-📌 WHAT THIS PROJECT TEACHES
-Real database design (not file storage)
-ORM abstraction over SQL
-Relationship modeling (1 → many)
-Schema evolution using migrations
-API design with validation
-Debugging backend systems
+❌ Do NOT pass "user_id" in endpoints
+✅ Always derive user from JWT
 
-project structure:
-├───.history
-│   ├───alembic
-│   ├───database
-│   ├───models
-│   └───routers
-├───alembic
-│   ├───versions
-│   │   └───__pycache__
-│   └───__pycache__
-├───database
-│   └───__pycache__
-├───models
-│   └───__pycache__
-├───routers
-│   └───__pycache__
-└───__pycache__
+---
 
-⚙️ HOW TO RUN PROJECT
-- Install dependencies >> pip install fastapi uvicorn sqlalchemy alembic
-- Start server >> uvicorn main:app --reload
-- Open Swagger UI >> http://127.0.0.1:8000/docs
-- To check the database created (data.db) , install DB Browser (SQLite) app , then open the database file from the app
+🛡️ Role-Based Access Control (RBAC)
+
+Roles:
+
+- "user"
+- "admin"
+
+Token includes role:
+
+{
+  "sub": "user_id",
+  "role": "admin"
+}
+
+Route protection:
+
+Depends(require_role("admin"))
+
+---
+
+🔥 Errors You Encountered (and Why)
+
+---
+
+❌ Error 1:
+
+AttributeError: module 'bcrypt' has no attribute '__about__'
+
+Cause:
+
+- Incompatible versions between:
+  - passlib
+  - bcrypt
+
+Fix:
+
+pip install passlib[bcrypt]==1.7.4 bcrypt==3.2.0
+
+---
+
+❌ Error 2:
+
+No module named passlib
+
+Cause:
+
+- Installed in wrong Python environment
+
+Fix:
+
+python -m pip install passlib
+
+---
+
+❌ Error 3:
+
+HTTPAuthorizationCredentials has no attribute rsplit
+
+Cause:
+
+- Switched to HTTPBearer
+- Still treating token as string
+
+---
+
+⚠️ AUTH SCHEME CONFUSION (IMPORTANT)
+
+Option 1 — OAuth2PasswordBearer (Recommended)
+
+token: str = Depends(OAuth2PasswordBearer(...))
+
+✔ Returns raw token string
+✔ Simpler
+✔ Standard for FastAPI
+
+---
+
+Option 2 — HTTPBearer
+
+token: HTTPAuthorizationCredentials = Depends(HTTPBearer())
+
+Returns:
+
+{
+  "scheme": "Bearer",
+  "credentials": "token_here"
+}
+
+Must use:
+
+token.credentials
+
+---
+
+❗ Key Difference
+
+Feature| OAuth2PasswordBearer| HTTPBearer
+Return type| string| object
+Simplicity| ✅ high| ❌ lower
+Swagger UI| confusing| cleaner
+Recommended| ✅ YES| ⚠️ only if needed
+
+---
+
+🧠 Why HTTPBearer was used
+
+- To simplify Swagger UI (direct token input)
+- Avoid OAuth login form confusion
+
+BUT:
+
+- Introduced complexity in backend
+- Required ".credentials" handling
+
+---
+
+📌 Final Recommendation
+
+Use:
+
+OAuth2PasswordBearer
+
+Because:
+
+- Cleaner backend logic
+- Standard FastAPI approach
+- Fewer hidden bugs
+
+---
+
+🧪 Swagger Usage
+
+Steps:
+
+1. Call "/login"
+2. Copy "access_token"
+3. Click Authorize
+4. Paste token
+
+If using HTTPBearer:
+
+paste token only
+
+If using OAuth2:
+
+paste: Bearer <token>
+
+---
+
+🚨 Common Mistakes
+
+- Mixing auth types (OAuth2 + HTTPBearer)
+- Treating token object as string
+- Passing user_id manually
+- Installing packages globally (no isolation)
+- Ignoring dependency conflicts
+
+---
+
+🧭 System Architecture
+
+Client → Login → JWT → Protected Route
+                     ↓
+              get_current_user
+                     ↓
+                DB Lookup
+                     ↓
+              Authorized Access
+
+---
+
+🔚 Bottom Line
+
+This system is now:
+
+- Secure (hashed passwords)
+- Stateless (JWT-based)
+- Scalable (no session storage)
+- Extendable (RBAC ready)
+
+---
+
+🚀 Next Upgrades (Optional)
+
+- Refresh tokens
+- Token blacklisting
+- Role hierarchy (admin > moderator > user)
+- Environment-based secrets
+- OAuth (Google/GitHub login)
+
+---

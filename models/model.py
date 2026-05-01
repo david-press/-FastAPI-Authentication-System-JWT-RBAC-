@@ -14,6 +14,7 @@ class User(Base):
     __tablename__ = "users"
     id = Column(String , primary_key = True)
     name = Column(String , nullable = False) # nullable to make it a required field
+    password = Column(String , nullable = False)
 
     tasks = relationship("Task" , #target model
                          back_populates="user" , #links to Task.users
